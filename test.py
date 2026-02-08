@@ -22,7 +22,7 @@ import cv2
 from progress.bar import Bar
 
 CONFIDENCE_thres = 0.3
-COLORS = [(255, 0, 0)]
+COLORS = [(0, 0, 255)]
 
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 
@@ -32,7 +32,7 @@ def cv2_demo(frame, detections):
         if detections[i, 4] >= CONFIDENCE_thres:
             pt = detections[i, :]
             cv2.rectangle(frame,(int(pt[0])-4, int(pt[1])-4),(int(pt[2])+4, int(pt[3])+4),COLORS[0], 2)
-            cv2.putText(frame, str(pt[4]), (int(pt[0]), int(pt[1])), FONT, 1, (0, 255, 0), 1)
+            # cv2.putText(frame, str(pt[4]), (int(pt[0]), int(pt[1])), FONT, 1, (0, 255, 0), 1)
             det.append([int(pt[0]), int(pt[1]),int(pt[2]), int(pt[3]),detections[i, 4]])
     return frame, det
 
@@ -119,13 +119,6 @@ def test(opt, split, modelPath, show_flag, results_name):
     num_classes = dataset.num_classes
     max_per_image = opt.K
 
-    # # 将结果存储成视频
-    # videoName = '/media/xc/New/xiaochao/code/SpatialTemporalNet/weights/2.avi'
-    # fps = 10
-    # size = (256, 256)
-    # fourcc = cv2.VideoWriter_fourcc(*'XVID')
-    # videoWriter = cv2.VideoWriter(videoName, fourcc,fps,size)
-
     num_iters = len(data_loader)
     bar = Bar('processing', max=num_iters)
     for ind, (img_id,pre_processed_images) in enumerate(data_loader):
@@ -142,9 +135,11 @@ def test(opt, split, modelPath, show_flag, results_name):
         meta = pre_process(pre_processed_images['input'], scale)
         image = pre_processed_images['input'].cuda()
         img = pre_processed_images['imgOri'].squeeze().numpy()
+        img_filename = pre_processed_images['file_name']
 
         #检测
         output, dets = process(model, image, return_time)
+        re_out = './result_visualize/CASTFA_wo_temporal'
 
         #后处理
         dets = post_process(dets, meta, num_classes)
@@ -154,13 +149,29 @@ def test(opt, split, modelPath, show_flag, results_name):
         if(show_flag):
             frame, det = cv2_demo(img, dets[1])
 
-            cv2.imshow('frame',frame)
-            cv2.waitKey(5)
+            img_path = img_filename[0]
+        
+            # 从路径中提取视频编号（例如 'images/test1024/002/img1/000001.jpg' -> '002'）
+            path_parts = img_path.split('/')
+            if len(path_parts) >= 3:
+                video_id = path_parts[2]  # 假设视频编号在路径的第三级目录
+            else:
+                # 如果路径格式不符合预期，使用默认文件夹
+                video_id = "unknown_video"
+                print(f"Warning: Unexpected path format for {img_path}, using '{video_id}' as video ID")
+            
+            # 创建视频编号对应的保存目录
+            save_dir = os.path.join(re_out, video_id)
+            os.makedirs(save_dir, exist_ok=True)
+            
+            # 提取原始文件名（如 '000001.jpg'）
+            img_filename = os.path.basename(img_path)
+            
+            # 保存检测结果图像
+            save_path = os.path.join(save_dir, img_filename)
+            cv2.imwrite(save_path, frame)
+            print('save + ', save_path)
 
-            hm1 = output['hm'].squeeze(0).squeeze(0).cpu().detach().numpy()
-
-            cv2.imshow('hm', hm1)
-            cv2.waitKey(5)
 
         results[img_id.numpy().astype(np.int32)[0]] = ret
         bar.next()
@@ -172,7 +183,7 @@ if __name__ == '__main__':
 
     split = 'test'
 
-    show_flag = opt.show_results
+    show_flag = True
 
     if (not os.path.exists(opt.save_results_dir)):
         os.mkdir(opt.save_results_dir)

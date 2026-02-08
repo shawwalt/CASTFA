@@ -7,14 +7,19 @@ if __name__ == '__main__':
     #eval func
     eval_mode_metric = 'iou'
     dis_th = [5]
-    iou_th = [0.05, 0.1, 0.2]
+    iou_th = [0.3]
     conf_thresh = 0.3
     dataName = [3,5,2,8,10,6,9]
     #data path ori
-    ANN_PATH0 = './dataset/RsCarData/images/test1024/'
+    ANN_PATH0 = './data/RsCarData/images/test1024/'
     #specify results path
     results_dir_tol = [
-        './weights/rsdata/DSFNet/results/DSFNet_checkpoints_DSFNet_mat/',
+        './result_analysis/rsdata/CASTFADet/weights2026_02_04_15_06_18/rsdata/CASTFADet/results/CASTFADet_checkpoints_CASTFA_mat/',
+        './weights/rsdata/CASTFADet_wo_freq/weights2026_02_06_20_39_10/rsdata/CASTFADet_wo_freq/results/CASTFADet_wo_freq_checkpoints_CASTFA_wo_sfca_mat/',
+        './weights/rsdata/CASTFADet_wo_sfca/weights2026_02_06_20_45_07/rsdata/CASTFADet_wo_sfca/results/CASTFADet_wo_sfca_checkpoints_CASTFA_wo_freq_mat/',
+        './weights/rsdata/CASTFADet_wo_stca/weights2026_02_06_21_07_31/rsdata/CASTFADet_wo_stca/results/CASTFADet_wo_stca_checkpoints_CASTFA_wo_stca_mat/',
+        './weights/rsdata/CASTFADet_wo_temporal/weights2026_02_06_20_44_22/rsdata/CASTFADet_wo_temporal/results/CASTFADet_wo_temporal_checkpoints_CASTFA_wo_temporal_mat/'
+        
     ]
 
     methods_results = {}

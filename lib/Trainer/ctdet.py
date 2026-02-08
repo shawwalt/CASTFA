@@ -38,7 +38,7 @@ class CtdetLoss(torch.nn.Module):
 
         wh_loss += self.crit_reg(
             output['wh'], batch['reg_mask'],
-            batch['ind'], batch['wh']) / self.num_stacks
+            batch['ind'], batch['wh']) / self.num_stacks # ind是有效目标的像素索引，regmask表示当前像素是否为中心的点
 
         off_loss += self.crit_reg(output['reg'], batch['reg_mask'],
                                   batch['ind'], batch['reg'])

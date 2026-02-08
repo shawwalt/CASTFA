@@ -39,12 +39,12 @@ class COCO(data.Dataset):
     def __init__(self, opt, split):
         super(COCO, self).__init__()
 
-        self.img_dir0 = self.opt.data_dir
+        self.img_dir0 = self.opt.data_dir # ./data/RsCarData
 
         self.img_dir = self.opt.data_dir
 
-        if opt.test_large_size:
-
+        if opt.test_large_size: # 设置分辨率和数据集路径
+            
             if split == 'train':
                 self.resolution = [512, 512]
                 self.annot_path = os.path.join(
@@ -66,7 +66,7 @@ class COCO(data.Dataset):
         self.seqLen = opt.seqLen
 
         self.class_name = [
-            '__background__', 'car']
+            '__background__', 'car'] # 数据集类别定义
         self._valid_ids = [
             1, 2]
         self.cat_ids = {v: i for i, v in enumerate(self._valid_ids)}  # 生成对应的category dict
@@ -76,7 +76,7 @@ class COCO(data.Dataset):
 
         print('==> initializing coco 2017 {} data.'.format(split))
         self.coco = coco.COCO(self.annot_path)
-        self.images = self.coco.getImgIds()
+        self.images = self.coco.getImgIds() # 利用COCO API获取ID
         self.num_samples = len(self.images)
 
         print('Loaded {} {} samples'.format(split, self.num_samples))
@@ -168,10 +168,10 @@ class COCO(data.Dataset):
         imIdex = int(file_name.split('.')[0].split('/')[-1])
         imf = file_name.split(file_name.split('/')[-1])[0]
         imtype = '.'+file_name.split('.')[-1]
-        img = np.zeros([self.resolution[0], self.resolution[1], 3, seq_num])
+        img = np.zeros([self.resolution[0], self.resolution[1], 3, seq_num]) # 初始化视频切片
 
         for ii in range(seq_num):
-            imIndexNew = '%06d' % max(imIdex - ii, 1)
+            imIndexNew = '%06d' % max(imIdex - ii, 1) # 取当前图像前的16张图像作为视频切片，因此系统因果，如果图像数量不够就全部使用首张图像推理（滑动窗口），不用考虑不同视频数据泄露的问题
             imName = imf+imIndexNew+imtype
             im = cv2.imread(self.img_dir + imName)
             if(ii==0):
@@ -243,7 +243,7 @@ class COCO(data.Dataset):
                 draw_gaussian(hm[cls_id], ct_int, radius)
                 wh[k] = 1. * w, 1. * h
                 ind[k] = ct_int[1] * output_w + ct_int[0]
-                reg[k] = ct - ct_int
+                reg[k] = ct - ct_int # 下采样引起的回归偏差
                 reg_mask[k] = 1
                 cat_spec_wh[k, cls_id * 2: cls_id * 2 + 2] = wh[k]
                 cat_spec_mask[k, cls_id * 2: cls_id * 2 + 2] = 1

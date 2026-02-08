@@ -7,18 +7,32 @@ from thop import profile
 from lib.models.DSFNet_with_Static import DSFNet_with_Static
 from lib.models.DSFNet import DSFNet
 from lib.models.DSFNet_with_Dynamic import DSFNet_with_Dynamic
+from lib.models.CASTFA import CASTFADet
+from lib.models.CASTFA_wo_stca import CASTFADet_wo_stca
+from lib.models.CASTFA_wo_sfca import CASTFADet_wo_sfca
+from lib.models.MICPL import MICPL
+from lib.models.CASTFA_wo_temporal import CASTFADet_wo_temporal
+from lib.models.CASTFA_wo_freq import CASTFADet_wo_freq
+
 
 def model_lib(model_chose):
     model_factory = {
                      'DSFNet_with_Static': DSFNet_with_Static,
                      'DSFNet': DSFNet,
                      'DSFNet_with_Dynamic': DSFNet_with_Dynamic,
-                     }
+                     'CASTFADet_wo_stca': CASTFADet_wo_stca,
+                     'CASTFADet_wo_sfca': CASTFADet_wo_sfca,
+                     'CASTFADet_wo_temporal': CASTFADet_wo_temporal,
+                     'CASTFADet_wo_freq': CASTFADet_wo_freq,
+                     'CASTFA': CASTFADet,
+                     'MICPL': MICPL
+                }
     return model_factory[model_chose]
 
+# shawalt 获取模型
 def get_det_net(heads, model_name):
     model_name = model_lib(model_name)
-    model = model_name(heads)
+    model = model_name(heads=heads) # 网络预测头信息
     return model
 
 

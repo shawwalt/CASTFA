@@ -13,7 +13,7 @@ from torch import nn
 import torch.nn.functional as F
 import torch.utils.model_zoo as model_zoo
 
-from lib.models.DCNv2.dcn_v2 import DCN
+from lib.models.DCNv2_latest.dcn_v2 import DCN
 
 import matplotlib.pyplot as plt
 

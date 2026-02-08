@@ -13,7 +13,7 @@ from torch import nn
 import torch.nn.functional as F
 import torch.utils.model_zoo as model_zoo
 
-from lib.models.DCNv2.dcn_v2 import DCN
+from lib.models.DCNv2_latest.dcn_v2 import DCN
 
 import matplotlib.pyplot as plt
 
@@ -179,7 +179,7 @@ class Tree(nn.Module):
             root_dim = 2 * out_channels
         if level_root:
             root_dim += in_channels
-        if levels == 1:
+        if levels == 1:# 递归模块创建过程
             self.tree1 = block(in_channels, out_channels, stride,
                                dilation=dilation)
             self.tree2 = block(out_channels, out_channels, 1,
@@ -226,7 +226,7 @@ class Tree(nn.Module):
         return x
 
 
-class DLA(nn.Module):
+class DLA(nn.Module): # Deep Layer Aggragation
     def __init__(self, levels, channels, num_classes=1000,
                  block=BasicBlock, residual_root=False, linear_root=False):
         super(DLA, self).__init__()
@@ -236,16 +236,16 @@ class DLA(nn.Module):
             nn.Conv2d(3, channels[0], kernel_size=7, stride=1,
                       padding=3, bias=False),
             nn.BatchNorm2d(channels[0], momentum=BN_MOMENTUM),
-            nn.ReLU(inplace=True))
+            nn.ReLU(inplace=True))  # 初步特征提取，不改变图像尺度
         self.level0 = self._make_conv_level(
-            channels[0], channels[0], levels[0])
+            channels[0], channels[0], levels[0]) # 第一层尺度不变
         self.level1 = self._make_conv_level(
-            channels[0], channels[1], levels[1], stride=2)
+            channels[0], channels[1], levels[1], stride=2) # 下采样一次
         self.level2 = Tree(levels[2], block, channels[1], channels[2], 2,
                            level_root=False,
                            root_residual=residual_root)
         self.level3 = Tree(levels[3], block, channels[2], channels[3], 2,
-                           level_root=True, root_residual=residual_root)
+                           level_root=True, root_residual=residual_root) # level_root=True表示指代当前输出可以作为最终输出
         self.level4 = Tree(levels[4], block, channels[3], channels[4], 2,
                            level_root=True, root_residual=residual_root)
         self.level5 = Tree(levels[5], block, channels[4], channels[5], 2,
@@ -270,7 +270,7 @@ class DLA(nn.Module):
 
     def _make_conv_level(self, inplanes, planes, convs, stride=1, dilation=1):
         modules = []
-        for i in range(convs):
+        for i in range(convs): # level代表BLK堆叠数CBR
             modules.extend([
                 nn.Conv2d(inplanes, planes, kernel_size=3,
                           stride=stride if i == 0 else 1,
@@ -283,9 +283,11 @@ class DLA(nn.Module):
     def forward(self, x):
         y = []
         x = self.base_layer(x)
-        for i in range(5):
+        for i in range(6): # shawalt 少了一层
+            # print(i)
             x = getattr(self, 'level{}'.format(i))(x)
             y.append(x)
+            
         return y
 
     def load_pretrained_model(self, data='imagenet', name='dla34', hash='ba72cf86'):
@@ -356,8 +358,7 @@ class DeformConv(nn.Module):
         return x
 
 
-class IDAUp(nn.Module):
-
+class IDAUp(nn.Module): # 基本特征聚合单元DLA Unit
     def __init__(self, o, channels, up_f):
         super(IDAUp, self).__init__()
         for i in range(1, len(channels)):
@@ -369,7 +370,7 @@ class IDAUp(nn.Module):
      
             up = nn.ConvTranspose2d(o, o, f * 2, stride=f, 
                                     padding=f // 2, output_padding=0,
-                                    groups=o, bias=False)
+                                    groups=o, bias=False) # 使用转置卷积上采样
             fill_up_weights(up)
 
             setattr(self, 'proj_' + str(i), proj)
@@ -395,17 +396,17 @@ class DLAUp(nn.Module):
         self.channels = channels
         channels = list(channels)
         scales = np.array(scales, dtype=int)
-        for i in range(len(channels) - 1):
-            j = -i - 2
+        for i in range(len(channels) - 1): # 为每层创建IDA聚合块
+            j = -i - 2  # j的计算依据
             setattr(self, 'ida_{}'.format(i),
                     IDAUp(channels[j], in_channels[j:],
-                          scales[j:] // scales[j]))
+                          scales[j:] // scales[j])) # 递归创建
             scales[j + 1:] = scales[j]
             in_channels[j + 1:] = [channels[j] for _ in channels[j + 1:]]
 
     def forward(self, layers):
         out = [layers[-1]] # start with 32
-        for i in range(len(layers) - self.startp - 1):
+        for i in range(len(layers) - self.startp - 1): # 
             ida = getattr(self, 'ida_{}'.format(i))
             ida(layers, len(layers) -i - 2, len(layers))
             out.insert(0, layers[-1])
@@ -453,6 +454,7 @@ class ResASPPB(nn.Module):
         buffer_3 = torch.cat((buffer_3, self.conv_7_3(buffer_2_)), 1)
         buffer_3_ = self.b_3(buffer_3)
         return x + buffer_1_ + buffer_2_ + buffer_3_
+        
 
 class BasicConv3d(nn.Module):
 
@@ -532,9 +534,9 @@ class DLASeg(nn.Module):
         self.last_level = 3  # last_level
         self.base = dla34(pretrained=True)
         # channels = [32, 64, 128, 256, 512, 1024]#self.base.channels
-        channels = [16, 32, 64,128,256]  # self.base.channels
-        scales = [2 ** i for i in range(len(channels[self.first_level:]))]
-        self.dla_up = DLAUp(self.first_level, channels[self.first_level:], scales)
+        channels = [16, 32, 64, 128, 256, 512]  # self.base.channels
+        scales = [2 ** i for i in range(len(channels[self.first_level:]))]  
+        self.dla_up = DLAUp(self.first_level, channels[self.first_level:], scales) # 只选择最浅的3层做空间信息聚合
         channel_input = 3
         channels3d = [16, 32, 64]
         self.base3d = baseNet3D(channel_input, channels3d)
@@ -577,8 +579,8 @@ class DLASeg(nn.Module):
 
     def forward(self, x):
 
-        xx = x[:, :, 0, :, :]
-        layersspatial = self.base(xx)
+        xx = x[:, :, 0, :, :] # b c t h w 取当前帧
+        layersspatial = self.base(xx) # 提取当前帧特征, 还没有做IDA，只有HDA
 
         # layerstemporal = self.base3d(x)
 

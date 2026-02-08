@@ -1,0 +1,26 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Train DSFNet",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/train.py",
+            "console": "integratedTerminal",
+            "args": [
+                "--model_name", "MAVD",
+                "--gpus", "0,1",
+                "--lr", "1.25e-4",
+                "--lr_step", "30,45",
+                "--num_epochs", "55",
+                "--batch_size", "4",
+                "--val_intervals", "5",
+                "--test_large_size", "True",
+                "--datasetname", "rsdata",
+                "--data_dir", "./data/RsCarData/",
+                "--seqLen", "5"
+            ],
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

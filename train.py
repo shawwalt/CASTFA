@@ -3,7 +3,10 @@ from __future__ import division
 from __future__ import print_function
 
 import os
+import random
+os.environ['CUDA_VISIBLE_DEVICES'] = '0'
 
+import numpy as np
 import torch
 import torch.utils.data
 from lib.utils.opts import opts
@@ -14,8 +17,19 @@ from lib.models.stNet import get_det_net,load_model, save_model
 from lib.dataset.coco_rsdata import COCO
 from lib.Trainer.ctdet import CtdetTrainer
 
+def seed_everything(seed):
+    random.seed(seed)
+    os.environ['PYTHONHASHSEED'] = str(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+
 def main(opt):
-    torch.manual_seed(opt.seed)
+    seed_everything(opt.seed)
 
     os.environ['CUDA_VISIBLE_DEVICES'] = opt.gpus_str
     opt.device = torch.device('cuda' if opt.gpus[0] >= 0 else 'cpu')
@@ -77,7 +91,6 @@ def main(opt):
     best = -1
 
     for epoch in range(start_epoch + 1, opt.num_epochs + 1):
-
         log_dict_train, _ = trainer.train(epoch, train_loader)
 
         logger.write('epoch: {} |'.format(epoch))

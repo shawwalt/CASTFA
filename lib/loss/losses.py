@@ -114,6 +114,111 @@ def _reg_loss(regr, gt_regr, mask):
     regr_loss = regr_loss / (num + 1e-4)
     return regr_loss
 
+def _ciou_loss(pred_bboxes, gt_bboxes, eps=1e-7):
+    # pred_bboxes, gt_bboxes: [N, 4] in (x1, y1, x2, y2)
+    x1, y1, x2, y2 = pred_bboxes.unbind(-1)
+    x1g, y1g, x2g, y2g = gt_bboxes.unbind(-1)
+
+    # Intersection
+    xx1 = torch.max(x1, x1g)
+    yy1 = torch.max(y1, y1g)
+    xx2 = torch.min(x2, x2g)
+    yy2 = torch.min(y2, y2g)
+    ww = (xx2 - xx1).clamp(min=0)
+    hh = (yy2 - yy1).clamp(min=0)
+    inter = ww * hh
+
+    # Unions
+    w = x2 - x1
+    h = y2 - y1
+    wg = x2g - x1g
+    hg = y2g - y1g
+    union = w * h + wg * hg - inter + eps
+
+    iou = inter / union
+
+    # Enclosing boxes
+    xx2 = torch.min(x2, x2g)
+    yy2 = torch.min(y2, y2g)
+    xx1 = torch.max(x1, x1g)
+    yy1 = torch.max(y1, y1g)
+    cw = xx2 - xx1
+    ch = yy2 - yy1
+    c2 = cw ** 2 + ch ** 2 + eps
+
+    # Centers distance
+    center_x = (x1 + x2) / 2
+    center_y = (y1 + y2) / 2
+    center_xg = (x1g + x2g) / 2
+    center_yg = (y1g + y2g) / 2
+    rho2 = (center_x - center_xg) ** 2 + (center_y - center_yg) ** 2
+
+    # Aspect ratio penalty
+    v = (4 / (torch.pi ** 2)) * torch.pow(torch.atan(wg / (hg + eps)) - torch.atan(w / (h + eps)), 2)
+
+    alpha = v / (1 - iou + v + eps)
+
+    # CIOU
+    ciou = iou - (rho2 / c2) - alpha * v
+
+    return 1 - ciou
+
+class CIoULoss(nn.Module):
+    def __init__(self):
+        super(CIoULoss, self).__init__()
+
+    def forward(self, pred_wh, mask, ind, gt_wh, pred_reg, gt_reg):
+        # pred_wh: [b, 2, h, w]
+        # pred_reg: [b, 2, h, w]
+        # mask: [b, max_objs]
+        # ind: [b, max_objs]
+        # gt_wh: [b, max_objs, 2]
+        # gt_reg: [b, max_objs, 2]
+
+        # Get feat dimensions
+        feat_h = pred_wh.size(2)
+        feat_w = pred_wh.size(3)
+
+        # Now gather
+        pred_wh = _transpose_and_gather_feat(pred_wh, ind)  # [b, max_objs, 2]
+        pred_reg = _transpose_and_gather_feat(pred_reg, ind)  # [b, max_objs, 2]
+
+        # Low res grid
+        low_res_x = (ind % feat_w).float() + 0.5
+        low_res_y = (ind // feat_w).float() + 0.5
+
+        # Pred centers
+        pred_center_x = low_res_x + pred_reg[:, :, 0]
+        pred_center_y = low_res_y + pred_reg[:, :, 1]
+
+        # Gt centers
+        gt_center_x = low_res_x + gt_reg[:, :, 0]
+        gt_center_y = low_res_y + gt_reg[:, :, 1]
+
+        # Pred bboxes
+        pred_x1 = pred_center_x - pred_wh[:, :, 0] / 2
+        pred_y1 = pred_center_y - pred_wh[:, :, 1] / 2
+        pred_x2 = pred_center_x + pred_wh[:, :, 0] / 2
+        pred_y2 = pred_center_y + pred_wh[:, :, 1] / 2
+        pred_bboxes = torch.stack([pred_x1, pred_y1, pred_x2, pred_y2], dim=2)  # [b, max_objs, 4]
+
+        # Gt bboxes
+        gt_x1 = gt_center_x - gt_wh[:, :, 0] / 2
+        gt_y1 = gt_center_y - gt_wh[:, :, 1] / 2
+        gt_x2 = gt_center_x + gt_wh[:, :, 0] / 2
+        gt_y2 = gt_center_y + gt_wh[:, :, 1] / 2
+        gt_bboxes = torch.stack([gt_x1, gt_y1, gt_x2, gt_y2], dim=2)  # [b, max_objs, 4]
+
+        # Compute CIOU loss for all, then mask
+        b, m = pred_bboxes.size(0), pred_bboxes.size(1)
+        loss = _ciou_loss(pred_bboxes.view(-1, 4), gt_bboxes.view(-1, 4))
+        loss = loss.view(b, m)
+
+        mask = mask.float()
+
+        loss = (loss * mask).sum() / (mask.sum() + 1e-4)
+
+        return loss
 
 class FocalLoss(nn.Module):
     '''nn.Module warpper for focal loss'''
@@ -250,3 +355,32 @@ def compute_rot_loss(output, target_bin, target_res, mask):
             valid_output2[:, 7], torch.cos(valid_target_res2[:, 1]))
         loss_res += loss_sin2 + loss_cos2
     return loss_bin1 + loss_bin2 + loss_res
+
+def _main_test():
+    # Set up parameters
+    batch_size = 2
+    channels = 2  # For wh and reg
+    feat_h = 512
+    feat_w = 512
+    max_objs = 3
+
+    # Create sample tensors
+    pred_wh = torch.rand(batch_size, channels, feat_h, feat_w)
+    pred_reg = torch.rand(batch_size, channels, feat_h, feat_w)
+
+    ind = torch.tensor([[10, 20, 30], [40, 50, 60]], dtype=torch.long)  # [b, max_objs]
+    mask = torch.tensor([[1, 1, 0], [1, 0, 1]], dtype=torch.uint8)  # [b, max_objs]
+
+    gt_wh = torch.rand(batch_size, max_objs, channels)
+    gt_reg = torch.rand(batch_size, max_objs, channels)
+
+    # Instantiate the loss
+    ciou = CIoULoss()
+
+    # Compute loss
+    loss = ciou(pred_wh, mask, ind, gt_wh, pred_reg, gt_reg)
+
+    print(f"Computed CIOU Loss: {loss.item()}")
+
+if __name__ == "__main__":
+    _main_test()

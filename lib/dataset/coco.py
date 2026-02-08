@@ -175,7 +175,8 @@ class COCO(data.Dataset):
         for ii in range(seq_num):
             imIndexNew = '%06d' % max(imIdex - ii, 1)
             imName = imf+imIndexNew+imtype
-            im = cv2.imread(self.img_dir + imName)
+            im = cv2.imread(os.path.join(self.img_dir, imName))
+            # im = cv2.imdecode(np.fromfile(os.path.join(self.img_dir, imName), dtype=np.uint8), -1)
             if(ii==0):
                 imgOri = im
             #normalize
@@ -194,6 +195,7 @@ class COCO(data.Dataset):
             bbox_tol.append(self._coco_box_to_bbox(ann['bbox']))
             cls_id_tol.append(self.cat_ids[ann['category_id']])
 
+        # shawalt data augmentation
         if self.aug is not None and num_objs>0:
             bbox_tol = np.array(bbox_tol)
             cls_id_tol = np.array(cls_id_tol)

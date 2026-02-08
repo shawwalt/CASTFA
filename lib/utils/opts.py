@@ -7,7 +7,7 @@ import os
 import sys
 from datetime import datetime
 
-class opts(object):
+class opts(object): # shawalt 加载训练配置
     def __init__(self):
         self.parser = argparse.ArgumentParser()
         # basic experiment setting
@@ -62,6 +62,9 @@ class opts(object):
                                  help='dataset name.')
         self.parser.add_argument('--data_dir', type=str, default= './data/RsCarData/',
                                  help='path of dataset.')
+        
+        # MViT
+        
 
 
     def parse(self, args=''):

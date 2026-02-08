@@ -97,7 +97,7 @@ def merge_outputs(detections, num_classes ,max_per_image):
             results[j] = results[j][keep_inds]
     return results
 
-def test(opt, split, modelPath, show_flag, results_name, saveMat=False):
+def test(opt, split, modelPath, show_flag, results_name, saveMat=True):
 
     os.environ['CUDA_VISIBLE_DEVICES'] = opt.gpus_str
     opt.device = torch.device('cuda' if opt.gpus[0] >= 0 else 'cpu')
@@ -111,7 +111,7 @@ def test(opt, split, modelPath, show_flag, results_name, saveMat=False):
         dataset,
         batch_size=1, shuffle=False, num_workers=1, pin_memory=True)
 
-    model = get_det_net({'hm': dataset.num_classes, 'wh': 2, 'reg': 2}, opt.model_name, opt)  # 建立模型
+    model = get_det_net({'hm': dataset.num_classes, 'wh': 2, 'reg': 2}, opt.model_name)  # 建立模型
     model = load_model(model, modelPath)
     model = model.cuda()
     model.eval()
@@ -152,6 +152,7 @@ def test(opt, split, modelPath, show_flag, results_name, saveMat=False):
             save_mat_folder = os.path.join(save_mat_path_upper, file_name[0].split('/')[2])
             if not os.path.exists(save_mat_folder):
                 os.mkdir(save_mat_folder)
+                print(save_mat_folder)
 
         #det
         output, dets = process(model, image, return_time)
@@ -195,13 +196,13 @@ if __name__ == '__main__':
     save_flag = 1
     opt.save_dir = opt.save_dir + '/' + opt.datasetname
     if (not os.path.exists(opt.save_dir)):
-        os.mkdir(opt.save_dir)
+        os.makedirs(opt.save_dir, exist_ok=True)
     opt.save_dir = opt.save_dir + '/' + opt.model_name
     if (not os.path.exists(opt.save_dir)):
-        os.mkdir(opt.save_dir)
+        os.makedirs(opt.save_dir, exist_ok=True)
     opt.save_results_dir = opt.save_dir+'/results'
     if (not os.path.exists(opt.save_results_dir)):
-        os.mkdir(opt.save_results_dir)
+        os.makedirs(opt.save_results_dir, exist_ok=True)
 
     if opt.load_model != '':
         modelPath = opt.load_model
